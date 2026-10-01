@@ -1,11 +1,14 @@
 import boto3
 import io
 import os
+from urllib.parse import unquote_plus
 from PIL import Image
 
 s3_client = boto3.client('s3')
 
-DESTINATION_BUCKET = os.environ.get('turn-images-to-webp')
+# Optional: set the DESTINATION_BUCKET environment variable to write output to a
+# different bucket. If unset, converted images are written to the source bucket.
+DESTINATION_BUCKET = os.environ.get('DESTINATION_BUCKET')
 
 # Folder configuration
 SOURCE_PREFIX = "uploads/"
@@ -17,7 +20,8 @@ SUPPORTED_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff')
 def lambda_handler(event, context):
     for record in event['Records']:
         source_bucket = record['s3']['bucket']['name']
-        object_key = record['s3']['object']['key']
+        # S3 event keys are URL-encoded (e.g. spaces arrive as "+")
+        object_key = unquote_plus(record['s3']['object']['key'])
 
         # ✅ Only process files inside the "uploads/" folder
         if not object_key.startswith(SOURCE_PREFIX):
@@ -39,7 +43,7 @@ def lambda_handler(event, context):
         image = Image.open(io.BytesIO(image_data))
 
         # Preserve transparency for PNG images
-        if image.mode in ("RGBA", "P"):
+        if image.mode in ("RGBA", "LA", "P"):
             image = image.convert("RGBA")
         else:
             image = image.convert("RGB")
